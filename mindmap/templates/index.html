@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>マインドマップ</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', sans-serif;
+      background: #1a1a2e;
+      color: #e0e0e0;
+      min-height: 100vh;
+    }
+
+    header {
+      background: #16213e;
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #0f3460;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+    }
+
+    header h1 {
+      font-size: 22px;
+      font-weight: 700;
+      color: #e94560;
+      letter-spacing: 0.5px;
+    }
+
+    header h1 span { color: #a8dadc; }
+
+    .btn {
+      padding: 8px 20px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+
+    .btn-primary {
+      background: #e94560;
+      color: white;
+    }
+    .btn-primary:hover { background: #c73652; transform: translateY(-1px); }
+
+    .btn-danger {
+      background: transparent;
+      color: #e94560;
+      border: 1px solid #e94560;
+      padding: 5px 12px;
+      font-size: 12px;
+    }
+    .btn-danger:hover { background: #e94560; color: white; }
+
+    .container {
+      max-width: 960px;
+      margin: 40px auto;
+      padding: 0 24px;
+    }
+
+    .section-title {
+      font-size: 18px;
+      color: #a8dadc;
+      margin-bottom: 20px;
+      font-weight: 600;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 80px 20px;
+      color: #555;
+    }
+    .empty-state .icon { font-size: 64px; margin-bottom: 16px; }
+    .empty-state p { font-size: 16px; margin-bottom: 24px; }
+
+    .maps-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 20px;
+    }
+
+    .map-card {
+      background: #16213e;
+      border: 1px solid #0f3460;
+      border-radius: 12px;
+      padding: 20px;
+      cursor: pointer;
+      transition: all 0.2s;
+      position: relative;
+    }
+    .map-card:hover {
+      border-color: #e94560;
+      transform: translateY(-3px);
+      box-shadow: 0 8px 24px rgba(233,69,96,0.2);
+    }
+
+    .map-card h3 {
+      font-size: 16px;
+      color: #e0e0e0;
+      margin-bottom: 8px;
+      padding-right: 32px;
+    }
+
+    .map-card .meta {
+      font-size: 12px;
+      color: #666;
+    }
+
+    .map-card .actions {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+    }
+
+    .map-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #e94560, #0f3460);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      margin-bottom: 12px;
+    }
+
+    /* Modal */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-overlay.open { display: flex; }
+
+    .modal {
+      background: #16213e;
+      border: 1px solid #0f3460;
+      border-radius: 16px;
+      padding: 32px;
+      width: 420px;
+      max-width: 90vw;
+    }
+    .modal h2 { font-size: 20px; margin-bottom: 20px; color: #a8dadc; }
+
+    .form-group { margin-bottom: 16px; }
+    .form-group label { display: block; font-size: 13px; color: #888; margin-bottom: 6px; }
+    .form-group input {
+      width: 100%;
+      padding: 10px 14px;
+      background: #1a1a2e;
+      border: 1px solid #0f3460;
+      border-radius: 8px;
+      color: #e0e0e0;
+      font-size: 15px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .form-group input:focus { border-color: #e94560; }
+
+    .modal-actions { display: flex; gap: 12px; justify-content: flex-end; margin-top: 24px; }
+    .btn-secondary {
+      background: transparent;
+      color: #888;
+      border: 1px solid #333;
+      padding: 8px 20px;
+    }
+    .btn-secondary:hover { border-color: #888; color: #e0e0e0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🧠 Mind<span>Map</span></h1>
+    <button class="btn btn-primary" onclick="openCreateModal()">+ 新規作成</button>
+  </header>
+
+  <div class="container">
+    {% if maps %}
+      <div class="section-title">マインドマップ一覧</div>
+      <div class="maps-grid">
+        {% for m in maps %}
+        <div class="map-card" onclick="location.href='/editor/{{ m.id }}'">
+          <div class="map-icon">🗺️</div>
+          <h3>{{ m.title }}</h3>
+          <div class="meta">更新: {{ m.updated_at[:16].replace('T', ' ') if 'T' in m.updated_at else m.updated_at[:16] }}</div>
+          <div class="actions">
+            <button class="btn btn-danger" onclick="event.stopPropagation(); deleteMap({{ m.id }}, this)">削除</button>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <div class="icon">🗺️</div>
+        <p>マインドマップがまだありません</p>
+        <button class="btn btn-primary" onclick="openCreateModal()">最初のマインドマップを作成</button>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- Create Modal -->
+  <div class="modal-overlay" id="createModal">
+    <div class="modal">
+      <h2>新しいマインドマップ</h2>
+      <div class="form-group">
+        <label>タイトル</label>
+        <input type="text" id="mapTitle" placeholder="例: プロジェクト計画" autofocus>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeCreateModal()">キャンセル</button>
+        <button class="btn btn-primary" onclick="createMap()">作成</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function openCreateModal() {
+      document.getElementById('createModal').classList.add('open');
+      document.getElementById('mapTitle').value = '';
+      document.getElementById('mapTitle').focus();
+    }
+    function closeCreateModal() {
+      document.getElementById('createModal').classList.remove('open');
+    }
+    document.getElementById('mapTitle').addEventListener('keydown', e => {
+      if (e.key === 'Enter') createMap();
+      if (e.key === 'Escape') closeCreateModal();
+    });
+    document.getElementById('createModal').addEventListener('click', e => {
+      if (e.target === e.currentTarget) closeCreateModal();
+    });
+
+    async function createMap() {
+      const title = document.getElementById('mapTitle').value.trim() || '新しいマインドマップ';
+      const res = await fetch('/maps', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({title})
+      });
+      const data = await res.json();
+      location.href = `/editor/${data.id}`;
+    }
+
+    async function deleteMap(id, btn) {
+      if (!confirm('このマインドマップを削除しますか？')) return;
+      await fetch(`/maps/${id}`, {method: 'DELETE'});
+      btn.closest('.map-card').remove();
+    }
+  </script>
+</body>
+</html>

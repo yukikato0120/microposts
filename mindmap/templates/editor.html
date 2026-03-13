@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>{{ map.title }} - MindMap</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', sans-serif;
+      background: #1a1a2e;
+      color: #e0e0e0;
+      overflow: hidden;
+      height: 100vh;
+      user-select: none;
+    }
+
+    /* ── Toolbar ── */
+    #toolbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 52px;
+      background: #16213e;
+      border-bottom: 1px solid #0f3460;
+      display: flex;
+      align-items: center;
+      padding: 0 16px;
+      gap: 8px;
+      z-index: 100;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+    }
+
+    #toolbar .back-btn {
+      color: #a8dadc;
+      text-decoration: none;
+      font-size: 20px;
+      margin-right: 8px;
+      line-height: 1;
+    }
+
+    #map-title-display {
+      font-size: 16px;
+      font-weight: 600;
+      color: #e0e0e0;
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 6px;
+      flex: 1;
+    }
+    #map-title-display:hover { background: rgba(255,255,255,0.05); }
+
+    #map-title-input {
+      font-size: 16px;
+      font-weight: 600;
+      background: #1a1a2e;
+      border: 1px solid #e94560;
+      border-radius: 6px;
+      color: #e0e0e0;
+      padding: 4px 8px;
+      outline: none;
+      flex: 1;
+      display: none;
+    }
+
+    .sep { width: 1px; height: 28px; background: #0f3460; margin: 0 4px; }
+
+    .tool-btn {
+      padding: 6px 14px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+    .tool-btn.active { background: #e94560 !important; color: white !important; }
+
+    .tool-btn-icon {
+      background: transparent;
+      color: #a0a0a0;
+      font-size: 18px;
+      padding: 4px 8px;
+    }
+    .tool-btn-icon:hover { color: #e0e0e0; background: rgba(255,255,255,0.05); }
+
+    .tool-btn-text {
+      background: rgba(255,255,255,0.06);
+      color: #c0c0c0;
+    }
+    .tool-btn-text:hover { background: rgba(255,255,255,0.12); color: #e0e0e0; }
+
+    .tool-btn-danger { background: transparent; color: #e94560; border: 1px solid #e94560; }
+    .tool-btn-danger:hover { background: #e94560; color: white; }
+
+    .tool-btn-primary { background: #e94560; color: white; }
+    .tool-btn-primary:hover { background: #c73652; }
+
+    /* zoom display */
+    #zoom-display {
+      font-size: 12px;
+      color: #666;
+      min-width: 44px;
+      text-align: center;
+    }
+
+    /* ── Canvas area ── */
+    #canvas-container {
+      position: fixed;
+      top: 52px; left: 0; right: 0; bottom: 0;
+      overflow: hidden;
+      cursor: default;
+    }
+    #canvas-container.panning { cursor: grabbing; }
+
+    #world {
+      position: absolute;
+      top: 0; left: 0;
+      width: 3000px;
+      height: 3000px;
+      transform-origin: 0 0;
+    }
+
+    /* SVG edges */
+    #edges-svg {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: visible;
+    }
+
+    .edge {
+      stroke: #3a5a7a;
+      stroke-width: 2;
+      fill: none;
+      stroke-linecap: round;
+    }
+
+    /* ── Nodes ── */
+    .node {
+      position: absolute;
+      min-width: 80px;
+      max-width: 240px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+      text-align: center;
+      word-break: break-word;
+      border: 2px solid transparent;
+      transition: box-shadow 0.15s, border-color 0.15s;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.4);
+      transform: translate(-50%, -50%);
+      line-height: 1.4;
+      color: white;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.4);
+    }
+    .node:hover { box-shadow: 0 6px 20px rgba(0,0,0,0.5); }
+    .node.selected {
+      border-color: rgba(255,255,255,0.7) !important;
+      box-shadow: 0 0 0 3px rgba(255,255,255,0.2), 0 6px 20px rgba(0,0,0,0.5);
+    }
+    .node.root { font-size: 16px; font-weight: 700; min-width: 120px; }
+    .node.dragging { opacity: 0.85; transition: none; cursor: grabbing; }
+
+    /* ── Context Menu ── */
+    #ctx-menu {
+      display: none;
+      position: fixed;
+      background: #16213e;
+      border: 1px solid #0f3460;
+      border-radius: 10px;
+      padding: 6px;
+      min-width: 180px;
+      z-index: 200;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.6);
+    }
+    .ctx-item {
+      padding: 8px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      color: #c0c0c0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .ctx-item:hover { background: rgba(255,255,255,0.07); color: #e0e0e0; }
+    .ctx-item.danger { color: #e94560; }
+    .ctx-item.danger:hover { background: rgba(233,69,96,0.1); }
+    .ctx-sep { height: 1px; background: #0f3460; margin: 4px 0; }
+
+    /* ── Node Editor Modal ── */
+    #node-editor {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.6);
+      z-index: 300;
+      align-items: center;
+      justify-content: center;
+    }
+    #node-editor.open { display: flex; }
+
+    .node-editor-box {
+      background: #16213e;
+      border: 1px solid #0f3460;
+      border-radius: 16px;
+      padding: 28px;
+      width: 440px;
+      max-width: 90vw;
+    }
+    .node-editor-box h3 { font-size: 17px; color: #a8dadc; margin-bottom: 18px; }
+
+    .editor-field { margin-bottom: 14px; }
+    .editor-field label { display: block; font-size: 12px; color: #777; margin-bottom: 5px; }
+
+    .editor-field textarea, .editor-field input[type=text] {
+      width: 100%;
+      padding: 10px 12px;
+      background: #1a1a2e;
+      border: 1px solid #0f3460;
+      border-radius: 8px;
+      color: #e0e0e0;
+      font-size: 14px;
+      outline: none;
+      resize: vertical;
+      font-family: inherit;
+      transition: border-color 0.2s;
+    }
+    .editor-field textarea:focus, .editor-field input:focus { border-color: #e94560; }
+    .editor-field textarea { min-height: 80px; }
+
+    .color-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .color-swatch {
+      width: 30px; height: 30px;
+      border-radius: 6px;
+      cursor: pointer;
+      border: 2px solid transparent;
+      transition: transform 0.1s, border-color 0.1s;
+    }
+    .color-swatch:hover { transform: scale(1.15); }
+    .color-swatch.selected { border-color: white; }
+
+    .font-size-row { display: flex; align-items: center; gap: 10px; }
+    .font-size-row input[type=range] { flex: 1; accent-color: #e94560; }
+    .font-size-row span { min-width: 30px; text-align: right; font-size: 13px; color: #888; }
+
+    .editor-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+
+    /* ── Help overlay ── */
+    #help-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      z-index: 400;
+      align-items: center;
+      justify-content: center;
+    }
+    #help-overlay.open { display: flex; }
+    .help-box {
+      background: #16213e;
+      border: 1px solid #0f3460;
+      border-radius: 16px;
+      padding: 28px 36px;
+      max-width: 480px;
+      width: 90vw;
+    }
+    .help-box h3 { color: #a8dadc; margin-bottom: 18px; font-size: 18px; }
+    .help-row { display: flex; gap: 12px; padding: 7px 0; border-bottom: 1px solid #0f3460; font-size: 13px; }
+    .help-row:last-child { border: none; }
+    .help-key {
+      background: rgba(255,255,255,0.08);
+      border-radius: 5px;
+      padding: 2px 8px;
+      font-family: monospace;
+      color: #a8dadc;
+      white-space: nowrap;
+    }
+    .help-desc { color: #aaa; }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(60px);
+      background: #2a2a3e;
+      border: 1px solid #0f3460;
+      border-radius: 8px;
+      padding: 10px 20px;
+      font-size: 13px;
+      color: #a8dadc;
+      z-index: 500;
+      transition: transform 0.3s ease;
+      pointer-events: none;
+    }
+    #toast.show { transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body data-map-id="{{ map.id }}">
+
+  <!-- Toolbar -->
+  <div id="toolbar">
+    <a href="/" class="back-btn" title="一覧へ戻る">←</a>
+    <span id="map-title-display" onclick="startRenameMap()" title="クリックで編集">{{ map.title }}</span>
+    <input type="text" id="map-title-input" onblur="finishRenameMap()" onkeydown="titleKeydown(event)">
+    <div class="sep"></div>
+    <button class="tool-btn tool-btn-text" onclick="addChildNode()" title="選択ノードに子ノード追加 (Tab)">＋ 子ノード</button>
+    <button class="tool-btn tool-btn-text" onclick="addSiblingNode()" title="選択ノードに兄弟ノード追加 (Enter)">＋ 兄弟</button>
+    <div class="sep"></div>
+    <button class="tool-btn tool-btn-icon" onclick="zoomIn()" title="ズームイン (+)">＋</button>
+    <span id="zoom-display">100%</span>
+    <button class="tool-btn tool-btn-icon" onclick="zoomOut()" title="ズームアウト (-)">－</button>
+    <button class="tool-btn tool-btn-text" onclick="resetView()" title="表示リセット (0)">リセット</button>
+    <div class="sep"></div>
+    <button class="tool-btn tool-btn-icon" onclick="toggleHelp()" title="ショートカット一覧">？</button>
+  </div>
+
+  <!-- Canvas -->
+  <div id="canvas-container">
+    <div id="world">
+      <svg id="edges-svg"></svg>
+      <div id="nodes-container"></div>
+    </div>
+  </div>
+
+  <!-- Context Menu -->
+  <div id="ctx-menu">
+    <div class="ctx-item" onclick="ctxAddChild()">＋ 子ノードを追加</div>
+    <div class="ctx-item" onclick="ctxAddSibling()">＋ 兄弟ノードを追加</div>
+    <div class="ctx-item" onclick="ctxEdit()">✏️ 編集</div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item danger" onclick="ctxDelete()" id="ctx-delete-item">🗑 削除</div>
+  </div>
+
+  <!-- Node Editor Modal -->
+  <div id="node-editor">
+    <div class="node-editor-box">
+      <h3>ノードを編集</h3>
+      <div class="editor-field">
+        <label>テキスト</label>
+        <textarea id="edit-content" rows="3"></textarea>
+      </div>
+      <div class="editor-field">
+        <label>カラー</label>
+        <div class="color-row" id="color-picker"></div>
+      </div>
+      <div class="editor-field">
+        <label>フォントサイズ</label>
+        <div class="font-size-row">
+          <input type="range" id="edit-font-size" min="10" max="28" step="1" oninput="updateFontSizeLabel()">
+          <span id="font-size-label">14px</span>
+        </div>
+      </div>
+      <div class="editor-actions">
+        <button class="tool-btn tool-btn-text" onclick="closeNodeEditor()">キャンセル</button>
+        <button class="tool-btn tool-btn-primary" onclick="saveNodeEdit()">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help Overlay -->
+  <div id="help-overlay">
+    <div class="help-box">
+      <h3>⌨️ キーボードショートカット</h3>
+      <div class="help-row"><span class="help-key">Tab</span><span class="help-desc">選択ノードに子ノードを追加</span></div>
+      <div class="help-row"><span class="help-key">Enter</span><span class="help-desc">兄弟ノードを追加</span></div>
+      <div class="help-row"><span class="help-key">F2 / Space</span><span class="help-desc">選択ノードを編集</span></div>
+      <div class="help-row"><span class="help-key">Del / Backspace</span><span class="help-desc">選択ノードを削除</span></div>
+      <div class="help-row"><span class="help-key">+ / −</span><span class="help-desc">ズームイン / アウト</span></div>
+      <div class="help-row"><span class="help-key">0</span><span class="help-desc">表示をリセット</span></div>
+      <div class="help-row"><span class="help-key">Esc</span><span class="help-desc">選択解除 / モーダルを閉じる</span></div>
+      <div class="help-row"><span class="help-key">右クリック</span><span class="help-desc">コンテキストメニューを開く</span></div>
+      <div class="help-row"><span class="help-key">中ボタンドラッグ / スペース+ドラッグ</span><span class="help-desc">キャンバスをパン</span></div>
+      <div style="margin-top:18px; text-align:right;">
+        <button class="tool-btn tool-btn-text" onclick="toggleHelp()">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast"></div>
+
+  <script>
+  (() => {
+    const MAP_ID = parseInt(document.body.dataset.mapId);
+    const COLORS = [
+      '#E8532B','#E94560','#9B59B6','#3498DB','#1ABC9C',
+      '#27AE60','#F39C12','#E67E22','#2980B9','#8E44AD',
+      '#16A085','#D35400','#C0392B','#2C3E50','#7F8C8D'
+    ];
+
+    // ── State ────────────────────────────────────────────────────────────────
+    let nodes = {};       // id → {id, parent_id, content, pos_x, pos_y, color, font_size}
+    let selectedId = null;
+    let ctxTargetId = null;
+
+    // View transform
+    let scale = 1;
+    let panX = 0, panY = 0;
+
+    // Drag state
+    let isDragging = false;
+    let dragId = null;
+    let dragOffX = 0, dragOffY = 0;
+    let dragMoved = false;
+
+    // Pan state
+    let isPanning = false;
+    let panStartX = 0, panStartY = 0;
+    let panOriginX = 0, panOriginY = 0;
+    let spaceDown = false;
+
+    // Pending DB save (debounce)
+    let saveTimer = null;
+    let pendingSaves = {};
+
+    // ── DOM refs ─────────────────────────────────────────────────────────────
+    const world = document.getElementById('world');
+    const edgesSvg = document.getElementById('edges-svg');
+    const nodesContainer = document.getElementById('nodes-container');
+    const canvasContainer = document.getElementById('canvas-container');
+    const ctxMenu = document.getElementById('ctx-menu');
+    const nodeEditor = document.getElementById('node-editor');
+    const helpOverlay = document.getElementById('help-overlay');
+
+    // ── Init ─────────────────────────────────────────────────────────────────
+    async function init() {
+      buildColorPicker();
+      const res = await fetch(`/api/maps/${MAP_ID}/nodes`);
+      const list = await res.json();
+      list.forEach(n => { nodes[n.id] = n; });
+      Object.values(nodes).forEach(renderNode);
+      renderAllEdges();
+      // Center root
+      const root = Object.values(nodes).find(n => !n.parent_id);
+      if (root) centerOn(root.pos_x, root.pos_y);
+    }
+
+    function centerOn(wx, wy) {
+      const cw = canvasContainer.clientWidth;
+      const ch = canvasContainer.clientHeight;
+      panX = cw / 2 - wx * scale;
+      panY = ch / 2 - wy * scale;
+      applyTransform();
+    }
+
+    // ── Transform ────────────────────────────────────────────────────────────
+    function applyTransform() {
+      world.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+      document.getElementById('zoom-display').textContent = Math.round(scale * 100) + '%';
+    }
+
+    function zoomIn() { setScale(scale * 1.2); }
+    function zoomOut() { setScale(scale / 1.2); }
+
+    function setScale(s, cx, cy) {
+      const prev = scale;
+      scale = Math.max(0.2, Math.min(3, s));
+      if (cx !== undefined) {
+        panX = cx - (cx - panX) * (scale / prev);
+        panY = cy - (cy - panY) * (scale / prev);
+      }
+      applyTransform();
+    }
+
+    function resetView() {
+      scale = 1;
+      const root = Object.values(nodes).find(n => !n.parent_id);
+      if (root) centerOn(root.pos_x, root.pos_y);
+      else { panX = 0; panY = 0; applyTransform(); }
+    }
+
+    // Expose to toolbar buttons
+    window.zoomIn = zoomIn;
+    window.zoomOut = zoomOut;
+    window.resetView = resetView;
+
+    // ── Rendering ────────────────────────────────────────────────────────────
+    function renderNode(node) {
+      let el = document.getElementById(`node-${node.id}`);
+      if (!el) {
+        el = document.createElement('div');
+        el.id = `node-${node.id}`;
+        el.className = 'node' + (node.parent_id === null ? ' root' : '');
+        el.addEventListener('mousedown', onNodeMouseDown);
+        el.addEventListener('contextmenu', onNodeContextMenu);
+        el.addEventListener('dblclick', onNodeDblClick);
+        nodesContainer.appendChild(el);
+      }
+      el.textContent = node.content;
+      el.style.left = node.pos_x + 'px';
+      el.style.top = node.pos_y + 'px';
+      el.style.background = node.color;
+      el.style.fontSize = (node.font_size || 14) + 'px';
+      if (selectedId === node.id) el.classList.add('selected');
+      else el.classList.remove('selected');
+    }
+
+    function renderAllEdges() {
+      edgesSvg.innerHTML = '';
+      Object.values(nodes).forEach(n => {
+        if (n.parent_id && nodes[n.parent_id]) drawEdge(nodes[n.parent_id], n);
+      });
+    }
+
+    function drawEdge(parent, child) {
+      const x1 = parent.pos_x, y1 = parent.pos_y;
+      const x2 = child.pos_x, y2 = child.pos_y;
+      const dx = (x2 - x1) * 0.5;
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('class', 'edge');
+      path.setAttribute('id', `edge-${parent.id}-${child.id}`);
+      path.setAttribute('d', `M${x1},${y1} C${x1+dx},${y1} ${x2-dx},${y2} ${x2},${y2}`);
+      path.setAttribute('stroke', child.color);
+      path.setAttribute('stroke-opacity', '0.6');
+      edgesSvg.appendChild(path);
+    }
+
+    function updateEdgesFor(nodeId) {
+      const node = nodes[nodeId];
+      if (!node) return;
+      // Update edge to parent
+      if (node.parent_id && nodes[node.parent_id]) {
+        const old = document.getElementById(`edge-${node.parent_id}-${nodeId}`);
+        if (old) old.remove();
+        drawEdge(nodes[node.parent_id], node);
+      }
+      // Update edges to children
+      Object.values(nodes).filter(n => n.parent_id === nodeId).forEach(child => {
+        const old = document.getElementById(`edge-${nodeId}-${child.id}`);
+        if (old) old.remove();
+        drawEdge(node, child);
+      });
+    }
+
+    function removeNodeElement(nodeId) {
+      const el = document.getElementById(`node-${nodeId}`);
+      if (el) el.remove();
+      // Remove connected edges
+      document.querySelectorAll(`[id^="edge-${nodeId}-"], [id$="-${nodeId}"]`).forEach(e => e.remove());
+    }
+
+    // ── Selection ────────────────────────────────────────────────────────────
+    function select(id) {
+      if (selectedId) {
+        const prev = document.getElementById(`node-${selectedId}`);
+        if (prev) prev.classList.remove('selected');
+      }
+      selectedId = id;
+      if (id) {
+        const el = document.getElementById(`node-${id}`);
+        if (el) el.classList.add('selected');
+      }
+    }
+
+    // ── Node drag ────────────────────────────────────────────────────────────
+    function onNodeMouseDown(e) {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      const id = parseInt(e.currentTarget.id.split('-')[1]);
+      select(id);
+      dragId = id;
+      isDragging = true;
+      dragMoved = false;
+      const node = nodes[id];
+      // Convert mouse to world coords
+      const worldPos = screenToWorld(e.clientX, e.clientY);
+      dragOffX = worldPos.x - node.pos_x;
+      dragOffY = worldPos.y - node.pos_y;
+      e.currentTarget.classList.add('dragging');
+      e.preventDefault();
+    }
+
+    document.addEventListener('mousemove', e => {
+      if (isDragging && dragId) {
+        const worldPos = screenToWorld(e.clientX, e.clientY);
+        const nx = worldPos.x - dragOffX;
+        const ny = worldPos.y - dragOffY;
+        const node = nodes[dragId];
+        const dx = nx - node.pos_x, dy = ny - node.pos_y;
+        if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+          dragMoved = true;
+          // Move node and all descendants
+          moveSubtree(dragId, dx, dy);
+          renderAllEdges();
+        }
+      } else if (isPanning) {
+        panX = panOriginX + (e.clientX - panStartX);
+        panY = panOriginY + (e.clientY - panStartY);
+        applyTransform();
+      }
+    });
+
+    function moveSubtree(id, dx, dy) {
+      const node = nodes[id];
+      node.pos_x += dx;
+      node.pos_y += dy;
+      const el = document.getElementById(`node-${id}`);
+      if (el) { el.style.left = node.pos_x + 'px'; el.style.top = node.pos_y + 'px'; }
+      pendingSaves[id] = {id, pos_x: node.pos_x, pos_y: node.pos_y};
+      Object.values(nodes).filter(n => n.parent_id === id).forEach(child => moveSubtree(child.id, dx, dy));
+    }
+
+    document.addEventListener('mouseup', e => {
+      if (isDragging && dragId) {
+        const el = document.getElementById(`node-${dragId}`);
+        if (el) el.classList.remove('dragging');
+        if (dragMoved) scheduleBatchSave();
+        isDragging = false;
+        dragId = null;
+      }
+      if (isPanning) isPanning = false;
+    });
+
+    function scheduleBatchSave() {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(async () => {
+        const updates = Object.values(pendingSaves);
+        if (updates.length === 0) return;
+        pendingSaves = {};
+        await fetch('/api/nodes/batch', {
+          method: 'PATCH',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(updates)
+        });
+      }, 400);
+    }
+
+    // ── Pan ──────────────────────────────────────────────────────────────────
+    canvasContainer.addEventListener('mousedown', e => {
+      if (e.button === 1 || (e.button === 0 && spaceDown)) {
+        isPanning = true;
+        panStartX = e.clientX;
+        panStartY = e.clientY;
+        panOriginX = panX;
+        panOriginY = panY;
+        canvasContainer.classList.add('panning');
+        e.preventDefault();
+      } else if (e.button === 0) {
+        select(null);
+        closeCtxMenu();
+      }
+    });
+
+    canvasContainer.addEventListener('mouseup', () => {
+      if (isPanning) canvasContainer.classList.remove('panning');
+    });
+
+    canvasContainer.addEventListener('wheel', e => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+      setScale(scale * factor, e.clientX - canvasContainer.getBoundingClientRect().left,
+                               e.clientY - canvasContainer.getBoundingClientRect().top);
+    }, {passive: false});
+
+    function screenToWorld(sx, sy) {
+      const rect = canvasContainer.getBoundingClientRect();
+      return {
+        x: (sx - rect.left - panX) / scale,
+        y: (sy - rect.top - panY) / scale
+      };
+    }
+
+    // ── Context menu ─────────────────────────────────────────────────────────
+    function onNodeContextMenu(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      const id = parseInt(e.currentTarget.id.split('-')[1]);
+      select(id);
+      ctxTargetId = id;
+      // Disable delete on root
+      document.getElementById('ctx-delete-item').style.display =
+        nodes[id].parent_id === null ? 'none' : '';
+      ctxMenu.style.display = 'block';
+      ctxMenu.style.left = e.clientX + 'px';
+      ctxMenu.style.top = e.clientY + 'px';
+    }
+
+    document.addEventListener('click', closeCtxMenu);
+    document.addEventListener('contextmenu', closeCtxMenu);
+
+    function closeCtxMenu() { ctxMenu.style.display = 'none'; }
+
+    window.ctxAddChild = () => { closeCtxMenu(); select(ctxTargetId); addChildNode(); };
+    window.ctxAddSibling = () => { closeCtxMenu(); select(ctxTargetId); addSiblingNode(); };
+    window.ctxEdit = () => { closeCtxMenu(); openNodeEditor(ctxTargetId); };
+    window.ctxDelete = () => { closeCtxMenu(); deleteNode(ctxTargetId); };
+
+    // ── Double click ─────────────────────────────────────────────────────────
+    function onNodeDblClick(e) {
+      e.stopPropagation();
+      const id = parseInt(e.currentTarget.id.split('-')[1]);
+      openNodeEditor(id);
+    }
+
+    // ── Add nodes ─────────────────────────────────────────────────────────────
+    async function addChildNode() {
+      if (!selectedId) { showToast('ノードを選択してください'); return; }
+      const parent = nodes[selectedId];
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 200 + Math.random() * 80;
+      const nx = parent.pos_x + Math.cos(angle) * dist;
+      const ny = parent.pos_y + Math.sin(angle) * dist;
+      const color = COLORS[Math.floor(Math.random() * COLORS.length)];
+      const res = await fetch('/api/nodes', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          mind_map_id: MAP_ID, parent_id: selectedId,
+          content: '新しいノード', pos_x: nx, pos_y: ny, color, font_size: 14
+        })
+      });
+      const data = await res.json();
+      const newNode = {
+        id: data.id, mind_map_id: MAP_ID, parent_id: selectedId,
+        content: '新しいノード', pos_x: nx, pos_y: ny, color, font_size: 14
+      };
+      nodes[data.id] = newNode;
+      renderNode(newNode);
+      drawEdge(parent, newNode);
+      select(data.id);
+      openNodeEditor(data.id);
+    }
+
+    async function addSiblingNode() {
+      if (!selectedId) { showToast('ノードを選択してください'); return; }
+      const node = nodes[selectedId];
+      if (!node.parent_id) { addChildNode(); return; }
+      const parent = nodes[node.parent_id];
+      const nx = node.pos_x + (Math.random() - 0.5) * 60;
+      const ny = node.pos_y + 130 + Math.random() * 40;
+      const color = COLORS[Math.floor(Math.random() * COLORS.length)];
+      const res = await fetch('/api/nodes', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          mind_map_id: MAP_ID, parent_id: node.parent_id,
+          content: '新しいノード', pos_x: nx, pos_y: ny, color, font_size: 14
+        })
+      });
+      const data = await res.json();
+      const newNode = {
+        id: data.id, mind_map_id: MAP_ID, parent_id: node.parent_id,
+        content: '新しいノード', pos_x: nx, pos_y: ny, color, font_size: 14
+      };
+      nodes[data.id] = newNode;
+      renderNode(newNode);
+      drawEdge(parent, newNode);
+      select(data.id);
+      openNodeEditor(data.id);
+    }
+
+    window.addChildNode = addChildNode;
+    window.addSiblingNode = addSiblingNode;
+
+    // ── Delete node ──────────────────────────────────────────────────────────
+    async function deleteNode(id) {
+      if (!id) return;
+      if (nodes[id].parent_id === null) { showToast('ルートノードは削除できません'); return; }
+      // Collect all descendants
+      function descendants(nid) {
+        const ids = [nid];
+        Object.values(nodes).filter(n => n.parent_id === nid).forEach(c => ids.push(...descendants(c.id)));
+        return ids;
+      }
+      const toDelete = descendants(id);
+      await fetch(`/api/nodes/${id}`, {method: 'DELETE'});
+      toDelete.forEach(nid => {
+        removeNodeElement(nid);
+        delete nodes[nid];
+      });
+      if (toDelete.includes(selectedId)) select(null);
+    }
+
+    // ── Node editor modal ────────────────────────────────────────────────────
+    let editingId = null;
+
+    function buildColorPicker() {
+      const picker = document.getElementById('color-picker');
+      COLORS.forEach(c => {
+        const sw = document.createElement('div');
+        sw.className = 'color-swatch';
+        sw.style.background = c;
+        sw.dataset.color = c;
+        sw.addEventListener('click', () => {
+          picker.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('selected'));
+          sw.classList.add('selected');
+        });
+        picker.appendChild(sw);
+      });
+    }
+
+    function openNodeEditor(id) {
+      editingId = id;
+      const node = nodes[id];
+      document.getElementById('edit-content').value = node.content;
+      document.getElementById('edit-font-size').value = node.font_size || 14;
+      updateFontSizeLabel();
+      // Set color
+      document.querySelectorAll('.color-swatch').forEach(s => {
+        s.classList.toggle('selected', s.dataset.color === node.color);
+      });
+      nodeEditor.classList.add('open');
+      setTimeout(() => document.getElementById('edit-content').focus(), 50);
+    }
+
+    async function saveNodeEdit() {
+      const content = document.getElementById('edit-content').value.trim() || 'ノード';
+      const fontSize = parseInt(document.getElementById('edit-font-size').value);
+      const selectedSwatch = document.querySelector('.color-swatch.selected');
+      const color = selectedSwatch ? selectedSwatch.dataset.color : nodes[editingId].color;
+      await fetch(`/api/nodes/${editingId}`, {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({content, font_size: fontSize, color})
+      });
+      nodes[editingId].content = content;
+      nodes[editingId].font_size = fontSize;
+      nodes[editingId].color = color;
+      renderNode(nodes[editingId]);
+      updateEdgesFor(editingId);
+      closeNodeEditor();
+    }
+
+    function closeNodeEditor() {
+      nodeEditor.classList.remove('open');
+      editingId = null;
+    }
+
+    function updateFontSizeLabel() {
+      document.getElementById('font-size-label').textContent =
+        document.getElementById('edit-font-size').value + 'px';
+    }
+
+    window.saveNodeEdit = saveNodeEdit;
+    window.closeNodeEditor = closeNodeEditor;
+    window.updateFontSizeLabel = updateFontSizeLabel;
+
+    nodeEditor.addEventListener('click', e => { if (e.target === nodeEditor) closeNodeEditor(); });
+
+    // ── Map rename ───────────────────────────────────────────────────────────
+    window.startRenameMap = () => {
+      const disp = document.getElementById('map-title-display');
+      const inp = document.getElementById('map-title-input');
+      inp.value = disp.textContent;
+      disp.style.display = 'none';
+      inp.style.display = 'block';
+      inp.focus();
+      inp.select();
+    };
+
+    window.finishRenameMap = async () => {
+      const disp = document.getElementById('map-title-display');
+      const inp = document.getElementById('map-title-input');
+      const title = inp.value.trim() || disp.textContent;
+      await fetch(`/maps/${MAP_ID}/rename`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({title})
+      });
+      disp.textContent = title;
+      document.title = title + ' - MindMap';
+      disp.style.display = '';
+      inp.style.display = 'none';
+    };
+
+    window.titleKeydown = e => {
+      if (e.key === 'Enter') finishRenameMap();
+      if (e.key === 'Escape') {
+        document.getElementById('map-title-input').style.display = 'none';
+        document.getElementById('map-title-display').style.display = '';
+      }
+    };
+
+    // ── Help ─────────────────────────────────────────────────────────────────
+    window.toggleHelp = () => helpOverlay.classList.toggle('open');
+    helpOverlay.addEventListener('click', e => { if (e.target === helpOverlay) helpOverlay.classList.remove('open'); });
+
+    // ── Keyboard shortcuts ───────────────────────────────────────────────────
+    document.addEventListener('keydown', e => {
+      if (nodeEditor.classList.contains('open')) {
+        if (e.key === 'Escape') closeNodeEditor();
+        return;
+      }
+      if (helpOverlay.classList.contains('open')) {
+        if (e.key === 'Escape') helpOverlay.classList.remove('open');
+        return;
+      }
+      if (document.getElementById('map-title-input').style.display === 'block') return;
+
+      if (e.key === ' ') { spaceDown = true; e.preventDefault(); return; }
+      if (e.key === 'Tab') { e.preventDefault(); addChildNode(); }
+      else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addSiblingNode(); }
+      else if (e.key === 'F2' || e.key === ' ') { if (selectedId) openNodeEditor(selectedId); e.preventDefault(); }
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) { e.preventDefault(); deleteNode(selectedId); }
+      else if (e.key === '+' || e.key === '=') zoomIn();
+      else if (e.key === '-') zoomOut();
+      else if (e.key === '0') resetView();
+      else if (e.key === 'Escape') { select(null); closeCtxMenu(); }
+    });
+
+    document.addEventListener('keyup', e => {
+      if (e.key === ' ') { spaceDown = false; }
+    });
+
+    // ── Toast ─────────────────────────────────────────────────────────────────
+    let toastTimer;
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
+    }
+
+    // ── Start ─────────────────────────────────────────────────────────────────
+    init();
+  })();
+  </script>
+</body>
+</html>
