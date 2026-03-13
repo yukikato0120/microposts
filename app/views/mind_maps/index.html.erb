@@ -1,0 +1,37 @@
+<div class="mindmap-index">
+  <div class="mindmap-index-header">
+    <h1>マインドマップ</h1>
+    <%= link_to '+ 新規作成', new_mind_map_path, class: 'btn btn-primary btn-new' %>
+  </div>
+
+  <% if notice %>
+    <div class="alert alert-success"><%= notice %></div>
+  <% end %>
+
+  <% if @mind_maps.empty? %>
+    <div class="empty-state">
+      <div class="empty-icon">🗺</div>
+      <p>まだマインドマップがありません。</p>
+      <%= link_to '最初のマインドマップを作成する', new_mind_map_path, class: 'btn btn-primary' %>
+    </div>
+  <% else %>
+    <div class="mindmap-grid">
+      <% @mind_maps.each do |map| %>
+        <div class="mindmap-card">
+          <div class="mindmap-card-preview">
+            <div class="mindmap-card-icon">🧠</div>
+          </div>
+          <div class="mindmap-card-body">
+            <h3><%= map.title %></h3>
+            <p class="mindmap-card-date"><%= map.updated_at.strftime('%Y/%m/%d %H:%M') %></p>
+            <div class="mindmap-card-actions">
+              <%= link_to '編集', edit_mind_map_path(map), class: 'btn btn-sm btn-edit' %>
+              <%= link_to '削除', mind_map_path(map), method: :delete,
+                          data: { confirm: '本当に削除しますか？' }, class: 'btn btn-sm btn-danger' %>
+            </div>
+          </div>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+</div>

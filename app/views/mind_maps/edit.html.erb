@@ -1,0 +1,65 @@
+<div class="mindmap-editor-wrap" id="mindmap-editor-wrap">
+  <div class="mindmap-toolbar">
+    <div class="mindmap-toolbar-left">
+      <%= link_to '← 一覧', mind_maps_path, class: 'btn btn-sm btn-back' %>
+      <span class="mindmap-title-display" id="mindmap-title-display"><%= @mind_map.title %></span>
+      <button class="btn btn-sm btn-icon" id="btn-rename" title="タイトルを変更">✏️</button>
+    </div>
+    <div class="mindmap-toolbar-center">
+      <button class="btn btn-sm btn-tool" id="btn-add-child" title="子ノード追加 (Tab)">
+        <span>＋ 子ノード</span>
+      </button>
+      <button class="btn btn-sm btn-tool" id="btn-add-sibling" title="兄弟ノード追加 (Enter)">
+        <span>＋ 兄弟ノード</span>
+      </button>
+      <button class="btn btn-sm btn-tool btn-danger-soft" id="btn-delete-node" title="ノード削除 (Del)">
+        <span>✕ 削除</span>
+      </button>
+      <div class="toolbar-sep"></div>
+      <button class="btn btn-sm btn-tool" id="btn-zoom-in" title="拡大">＋</button>
+      <button class="btn btn-sm btn-tool" id="btn-zoom-reset" title="リセット">100%</button>
+      <button class="btn btn-sm btn-tool" id="btn-zoom-out" title="縮小">－</button>
+    </div>
+    <div class="mindmap-toolbar-right">
+      <span class="save-status" id="save-status"></span>
+      <button class="btn btn-sm btn-save" id="btn-save">保存</button>
+    </div>
+  </div>
+
+  <div class="mindmap-canvas-wrap" id="mindmap-canvas-wrap">
+    <svg id="mindmap-svg" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="rgba(0,0,0,0.15)"/>
+        </filter>
+      </defs>
+      <g id="mindmap-root-g"></g>
+    </svg>
+  </div>
+
+  <div class="mindmap-node-edit-popup" id="node-edit-popup" style="display:none;">
+    <input type="text" id="node-edit-input" class="node-edit-input" placeholder="ノードのテキスト" />
+    <div class="node-edit-colors">
+      <% colors = ['#4a90d9', '#e74c3c', '#2ecc71', '#f39c12', '#9b59b6', '#1abc9c', '#e67e22', '#34495e'] %>
+      <% colors.each do |color| %>
+        <span class="color-dot" style="background:<%= color %>;" data-color="<%= color %>"></span>
+      <% end %>
+    </div>
+    <div class="node-edit-actions">
+      <button class="btn btn-xs btn-primary" id="node-edit-ok">OK</button>
+      <button class="btn btn-xs btn-default" id="node-edit-cancel">キャンセル</button>
+    </div>
+  </div>
+
+  <div class="mindmap-help">
+    <strong>操作方法：</strong>
+    クリック=選択 　ダブルクリック=編集 　Tab=子ノード 　Enter=兄弟ノード 　Del=削除 　ドラッグ=移動 　マウスホイール=ズーム
+  </div>
+</div>
+
+<script>
+  window.MINDMAP_ID = <%= @mind_map.id %>;
+  window.MINDMAP_UPDATE_URL = '<%= mind_map_path(@mind_map) %>';
+  window.CSRF_TOKEN = '<%= form_authenticity_token %>';
+  window.INITIAL_NODES = <%= raw @mind_map.nodes.to_json %>;
+</script>

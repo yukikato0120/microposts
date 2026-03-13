@@ -11,7 +11,14 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema.define(version: 20160614110950) do
+ActiveRecord::Schema.define(version: 20260313000001) do
+
+  create_table "mind_maps", force: :cascade do |t|
+    t.string   "title",      null: false, default: "新しいマインドマップ"
+    t.text     "nodes_data"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+  end
 
   create_table "users", force: :cascade do |t|
     t.string   "name"
